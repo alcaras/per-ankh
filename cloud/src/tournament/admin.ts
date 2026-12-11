@@ -100,7 +100,14 @@ import {
 } from "./canonical-map-options";
 import { scriptOptionsKey } from "./canonical-maps";
 import { tournamentNotFound } from "./public";
-import type { Division, MapPoolEntry, MatchRef, Phase, SlotRef } from "./types";
+import type {
+	Division,
+	MapPoolEntry,
+	MatchRef,
+	MatchStatus,
+	Phase,
+	SlotRef,
+} from "./types";
 import type { EventsEnv } from "../d1";
 
 // ---------- Map-pool helpers ----------
@@ -375,6 +382,28 @@ function parseMapPoolOrError(
 		}
 		throw e;
 	}
+}
+
+// The write of a match's map, shared by the map PATCH and the redraw. The WHERE
+// re-checks the statuses the caller read: between the read and the write an
+// upload can report the match, and a reported match's map is locked. Returns
+// false when the match has left those statuses; the caller answers 409.
+//
+// Exported for the test: the integration runner is single-threaded, so no
+// request can report the match between a handler's read and this write.
+export async function writeMatchMap(
+	env: TournamentAdminEnv,
+	matchId: string,
+	entry: MapPoolEntry,
+	statuses: readonly MatchStatus[],
+): Promise<boolean> {
+	const write = await env.SHARE_DB.prepare(
+		`UPDATE tournament_matches SET map_pool_id = ?, map_script = ?
+		 WHERE match_id = ? AND status IN (${statuses.map(() => "?").join(", ")})`,
+	)
+		.bind(entry.id, entry.script, matchId, ...statuses)
+		.run();
+	return write.meta.changes > 0;
 }
 
 // FSM-consistency check on Swiss thresholds. Run from create + patch.
@@ -2000,11 +2029,14 @@ export async function handlePatchMatchMap(
 			"MAP_NOT_IN_POOL",
 		);
 	}
-	await env.SHARE_DB.prepare(
-		"UPDATE tournament_matches SET map_pool_id = ?, map_script = ? WHERE match_id = ?",
-	)
-		.bind(entry.id, entry.script, matchId)
-		.run();
+	if (!(await writeMatchMap(env, matchId, entry, ["pending", "bye"]))) {
+		return errorResponse(
+			"Can only edit map on a pending match",
+			409,
+			cors,
+			"MATCH_NOT_PENDING",
+		);
+	}
 	await bumpTournamentUpdatedAt(env, tournamentId);
 	const updated = await loadMatch(env, matchId);
 	await logTournamentAdminAction(
@@ -2107,15 +2139,7 @@ export async function handleRedrawMatchMap(
 		createSecureRng(),
 		usedScriptsThisRound,
 	);
-	// Guarded write: the reads above leave a window in which an upload can
-	// report the match, and a reported match's map is locked. The WHERE
-	// re-checks pending at write time; meta.changes === 0 means it lost.
-	const write = await env.SHARE_DB.prepare(
-		"UPDATE tournament_matches SET map_pool_id = ?, map_script = ? WHERE match_id = ? AND status = 'pending'",
-	)
-		.bind(entry.id, entry.script, matchId)
-		.run();
-	if (write.meta.changes === 0) {
+	if (!(await writeMatchMap(env, matchId, entry, ["pending"]))) {
 		return errorResponse(
 			"Can only redraw the map of a pending match",
 			409,

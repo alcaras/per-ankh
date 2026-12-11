@@ -1063,7 +1063,7 @@ Reassign a pending match's map.
 - **Path:** `id`, `match_id` (21-char).
 - **Body:** `PatchMatchMapSchema` — `{ map_pool_id?: string }` (must be in the tournament's pool).
 - **Response 200:** `{ match }`.
-- **Errors:** `404 MATCH_NOT_FOUND`, `409 MATCH_NOT_PENDING`, `500 MAP_CONFIG_INVALID`, `400 MAP_NOT_IN_POOL`.
+- **Errors:** `404 MATCH_NOT_FOUND`, `409 MATCH_NOT_PENDING` (also when the match is reported while the edit runs), `500 MAP_CONFIG_INVALID`, `400 MAP_NOT_IN_POOL`.
 - **Notes:** Only pending/bye matches; denormalizes `map_script` onto the match. Slot identity is not patchable here.
 
 ### `POST /v1/tournaments/:id/matches/:match_id/map/redraw`

@@ -23,6 +23,7 @@
 	import { padMatchNumber } from "$lib/tournament/match-numbers";
 	import { matchBracketLabel } from "$lib/tournament/bracket-label";
 	import CopyButton from "$lib/tournament/CopyButton.svelte";
+	import { SECONDARY_BTN } from "$lib/ui/classes";
 	import CopyMark from "$lib/ui/CopyMark.svelte";
 	import CheckMark from "$lib/ui/CheckMark.svelte";
 	import PencilMark from "$lib/ui/PencilMark.svelte";
@@ -1362,7 +1363,7 @@
 				{#if match.slot_b_id}
 					<button
 						type="button"
-						class="shrink-0 rounded border border-input px-2.5 py-1 text-xs text-tan transition-colors hover:border-orange hover:text-orange disabled:opacity-50"
+						class="{SECONDARY_BTN} shrink-0"
 						onclick={redrawMap}
 						disabled={busy}
 						title="Pick a different map from the pool. Prefers a map neither player has played yet."
