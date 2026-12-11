@@ -8,9 +8,9 @@ import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { expectErrorCode, expectOk } from "../../helpers/assertions";
 import {
+	firstPendingMatchOf,
 	makeTournament,
 	makeUser,
-	type TestTournament,
 } from "../../helpers/builders";
 import { request } from "../../helpers/requests";
 import { writeMatchMap } from "../../../src/tournament/admin";
@@ -18,12 +18,6 @@ import { writeMatchMap } from "../../../src/tournament/admin";
 beforeAll(async () => {
 	await applyD1Migrations(env.SHARE_DB, env.TEST_MIGRATIONS);
 });
-
-async function firstPendingMatchOf(t: TestTournament) {
-	const m = (await t.matches()).find((row) => row.status === "pending");
-	if (!m) throw new Error("expected a pending match in fixture tournament");
-	return m;
-}
 
 describe("PATCH /v1/tournaments/:id/matches/:match_id/map", () => {
 	describe("happy path", () => {

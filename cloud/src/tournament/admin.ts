@@ -67,6 +67,7 @@ import {
 	inheritedMatchIdsBySlot,
 	isMatchParticipant,
 	loadMatch,
+	loadMatchInTournament,
 	loadMatches,
 	loadRound,
 	loadAdminRoster,
@@ -1991,17 +1992,11 @@ export async function handlePatchMatchMap(
 	const cors = cloudCorsHeaders(env, request);
 	const a = await authedTournament(tournamentId, request, env);
 	if (!a.ok) return a.response;
-	const match = await loadMatch(env, matchId);
-	if (!match) {
+	const scoped = await loadMatchInTournament(env, matchId, tournamentId);
+	if (!scoped) {
 		return errorResponse("Match not found", 404, cors, "MATCH_NOT_FOUND");
 	}
-	// Scope the match to the URL's tournament before any other check —
-	// otherwise MATCH_NOT_PENDING would leak existence of a reported match
-	// in a different tournament to an admin of this one.
-	const round = await loadRound(env, match.round_id);
-	if (!round || round.tournament_id !== tournamentId) {
-		return errorResponse("Match not found", 404, cors, "MATCH_NOT_FOUND");
-	}
+	const { match } = scoped;
 	if (match.status !== "pending" && match.status !== "bye") {
 		return errorResponse(
 			"Can only edit map on a pending match",
@@ -2080,15 +2075,11 @@ export async function handleRedrawMatchMap(
 	const cors = cloudCorsHeaders(env, request);
 	const a = await authedTournament(tournamentId, request, env);
 	if (!a.ok) return a.response;
-	const match = await loadMatch(env, matchId);
-	if (!match) {
+	const scoped = await loadMatchInTournament(env, matchId, tournamentId);
+	if (!scoped) {
 		return errorResponse("Match not found", 404, cors, "MATCH_NOT_FOUND");
 	}
-	// Scope to the URL's tournament first, as handlePatchMatchMap does.
-	const round = await loadRound(env, match.round_id);
-	if (!round || round.tournament_id !== tournamentId) {
-		return errorResponse("Match not found", 404, cors, "MATCH_NOT_FOUND");
-	}
+	const { match, round } = scoped;
 	// A bye is refused here too, with the code the schedule handler uses for
 	// one. A pending match always has both slots; the null check narrows
 	// slot_b_id for assignMap.
@@ -2432,20 +2423,14 @@ async function authedMatchScheduler(
 		};
 	}
 
-	const match = await loadMatch(env, matchId);
-	if (!match) {
+	const scoped = await loadMatchInTournament(env, matchId, tournamentId);
+	if (!scoped) {
 		return {
 			ok: false,
 			response: errorResponse("Match not found", 404, cors, "MATCH_NOT_FOUND"),
 		};
 	}
-	const round = await loadRound(env, match.round_id);
-	if (!round || round.tournament_id !== tournamentId) {
-		return {
-			ok: false,
-			response: errorResponse("Match not found", 404, cors, "MATCH_NOT_FOUND"),
-		};
-	}
+	const { match } = scoped;
 
 	// Admin OR participant. Try admin first (reuses requireTournamentAdmin);
 	// on its 403 fall back to the shared participation test.
@@ -2692,14 +2677,11 @@ export async function handleRetroEditMatch(
 	const a = await authedTournament(tournamentId, request, env);
 	if (!a.ok) return a.response;
 	const { tournament } = a;
-	const match = await loadMatch(env, matchId);
-	if (!match) {
+	const scoped = await loadMatchInTournament(env, matchId, tournamentId);
+	if (!scoped) {
 		return errorResponse("Match not found", 404, cors, "MATCH_NOT_FOUND");
 	}
-	const round = await loadRound(env, match.round_id);
-	if (!round || round.tournament_id !== tournamentId) {
-		return errorResponse("Match not found", 404, cors, "MATCH_NOT_FOUND");
-	}
+	const { match, round } = scoped;
 
 	// Downstream guard
 	const blockReason = await downstreamBlocked(

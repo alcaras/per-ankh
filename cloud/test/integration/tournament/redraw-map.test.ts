@@ -7,7 +7,11 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { expectErrorCode, expectOk } from "../../helpers/assertions";
-import { makeTournament, type TestTournament } from "../../helpers/builders";
+import {
+	firstPendingMatchOf,
+	makeTournament,
+	type TestTournament,
+} from "../../helpers/builders";
 import { request } from "../../helpers/requests";
 
 beforeAll(async () => {
@@ -37,10 +41,8 @@ describe("POST /v1/tournaments/:id/matches/:match_id/map/redraw", () => {
 			advanceTo: "swiss-round-1-complete",
 			allowedMaps: FIVE_MAPS,
 		});
+		const target = await firstPendingMatchOf(t);
 		const all = await t.matches();
-		const target = all.find((m) => m.status === "pending");
-		expect(target).toBeDefined();
-		if (!target) return;
 		const played = new Set(
 			all
 				.filter(
@@ -101,9 +103,7 @@ describe("POST /v1/tournaments/:id/matches/:match_id/map/redraw", () => {
 			advanceTo: "swiss-round-1-generated",
 			allowedMaps: ["MAP_SEASIDE"],
 		});
-		const m = (await t.matches()).find((row) => row.status === "pending");
-		expect(m).toBeDefined();
-		if (!m) return;
+		const m = await firstPendingMatchOf(t);
 		await expectErrorCode(await redraw(t, m.match_id), {
 			status: 409,
 			code: "NO_ALTERNATIVE_MAP",
@@ -116,9 +116,7 @@ describe("POST /v1/tournaments/:id/matches/:match_id/map/redraw", () => {
 			advanceTo: "swiss-round-1-generated",
 			admin: a.admin,
 		});
-		const bMatch = (await b.matches()).find((m) => m.status === "pending");
-		expect(bMatch).toBeDefined();
-		if (!bMatch) return;
+		const bMatch = await firstPendingMatchOf(b);
 		await expectErrorCode(await redraw(a, bMatch.match_id), {
 			status: 404,
 			code: "MATCH_NOT_FOUND",
@@ -127,9 +125,9 @@ describe("POST /v1/tournaments/:id/matches/:match_id/map/redraw", () => {
 
 	it("401s without a session", async () => {
 		const t = await makeTournament({ advanceTo: "swiss-round-1-generated" });
-		const m = (await t.matches()).find((row) => row.status === "pending");
+		const m = await firstPendingMatchOf(t);
 		const res = await request.post({
-			path: `/v1/tournaments/${t.tournamentId}/matches/${m!.match_id}/map/redraw`,
+			path: `/v1/tournaments/${t.tournamentId}/matches/${m.match_id}/map/redraw`,
 		});
 		expect(res.status).toBe(401);
 	});

@@ -7,7 +7,11 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { expectOk } from "../../helpers/assertions";
-import { makeTournament, type TestTournament } from "../../helpers/builders";
+import {
+	firstPendingMatchOf,
+	makeTournament,
+	type TestTournament,
+} from "../../helpers/builders";
 import { request } from "../../helpers/requests";
 
 beforeAll(async () => {
@@ -49,13 +53,24 @@ async function systemEventsForTournament(
 	});
 }
 
+function metadataOf(rows: AdminEventRow[]): Record<string, unknown>[] {
+	return rows.map((r) =>
+		r.metadata ? (JSON.parse(r.metadata) as Record<string, unknown>) : {},
+	);
+}
+
 function actionsFor(rows: AdminEventRow[]): string[] {
-	return rows.map((r) => {
-		const meta = r.metadata
-			? (JSON.parse(r.metadata) as { action?: string })
-			: {};
-		return meta.action ?? "";
-	});
+	return metadataOf(rows).map((meta) =>
+		typeof meta.action === "string" ? meta.action : "",
+	);
+}
+
+// The metadata of the first row that records `action`.
+function metadataFor(
+	rows: AdminEventRow[],
+	action: string,
+): Record<string, unknown> | undefined {
+	return metadataOf(rows).find((meta) => meta.action === action);
 }
 
 describe("tournament admin audit log", () => {
@@ -149,9 +164,10 @@ describe("tournament admin audit log", () => {
 			body: { map_pool_id: newPoolId },
 		});
 		await expectOk(res);
-		const patched = (await adminEventsForUser(t.admin.userId))
-			.map((r) => (r.metadata ? JSON.parse(r.metadata) : {}))
-			.find((meta) => meta.action === "match_map_patched");
+		const patched = metadataFor(
+			await adminEventsForUser(t.admin.userId),
+			"match_map_patched",
+		);
 		expect(patched).toMatchObject({
 			match_id: target!.match_id,
 			from_map_pool_id: target!.map_pool_id,
@@ -164,20 +180,20 @@ describe("tournament admin audit log", () => {
 			advanceTo: "swiss-round-1-generated",
 			allowedMaps: ["MAP_SEASIDE", "MAP_RIVER", "MAP_CONTINENTS"],
 		});
-		const target = (await t.matches()).find((m) => m.status === "pending");
-		expect(target).toBeDefined();
+		const target = await firstPendingMatchOf(t);
 		const body = await expectOk<{ match: { map_pool_id: string } }>(
 			await request.post({
-				path: `/v1/tournaments/${t.tournamentId}/matches/${target!.match_id}/map/redraw`,
+				path: `/v1/tournaments/${t.tournamentId}/matches/${target.match_id}/map/redraw`,
 				as: t.admin,
 			}),
 		);
-		const redrawn = (await adminEventsForUser(t.admin.userId))
-			.map((r) => (r.metadata ? JSON.parse(r.metadata) : {}))
-			.find((meta) => meta.action === "match_map_redrawn");
+		const redrawn = metadataFor(
+			await adminEventsForUser(t.admin.userId),
+			"match_map_redrawn",
+		);
 		expect(redrawn).toMatchObject({
-			match_id: target!.match_id,
-			from_map_pool_id: target!.map_pool_id,
+			match_id: target.match_id,
+			from_map_pool_id: target.map_pool_id,
 			to_map_pool_id: body.match.map_pool_id,
 		});
 	});
