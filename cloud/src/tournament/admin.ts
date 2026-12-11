@@ -54,7 +54,7 @@ import {
 	withSwissMapHistory,
 } from "./maps";
 import { pairSwissRound, type Pairing } from "./pairing";
-import { createSecureRng } from "./rng";
+import { createRng } from "./rng";
 import {
 	autoChampionshipSeedOrder,
 	computeRecord,
@@ -2046,6 +2046,8 @@ export async function handlePatchMatchMap(
 		"match_map_patched",
 		{
 			match_id: matchId,
+			from_map_pool_id: match.map_pool_id,
+			to_map_pool_id: entry.id,
 		},
 	);
 	return jsonResponse({ match: updated }, 200, cors);
@@ -2136,7 +2138,7 @@ export async function handleRedrawMatchMap(
 		match.slot_b_id,
 		pool,
 		history,
-		createSecureRng(),
+		createRng(nanoid(21)),
 		usedScriptsThisRound,
 	);
 	if (!(await writeMatchMap(env, matchId, entry, ["pending"]))) {

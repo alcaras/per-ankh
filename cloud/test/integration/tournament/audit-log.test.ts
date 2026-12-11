@@ -149,9 +149,14 @@ describe("tournament admin audit log", () => {
 			body: { map_pool_id: newPoolId },
 		});
 		await expectOk(res);
-		expect(actionsFor(await adminEventsForUser(t.admin.userId))).toContain(
-			"match_map_patched",
-		);
+		const patched = (await adminEventsForUser(t.admin.userId))
+			.map((r) => (r.metadata ? JSON.parse(r.metadata) : {}))
+			.find((meta) => meta.action === "match_map_patched");
+		expect(patched).toMatchObject({
+			match_id: target!.match_id,
+			from_map_pool_id: target!.map_pool_id,
+			to_map_pool_id: newPoolId,
+		});
 	});
 
 	it("POST /tournaments/:id/matches/:match_id/map/redraw emits match_map_redrawn", async () => {

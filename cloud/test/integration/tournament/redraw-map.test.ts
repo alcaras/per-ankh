@@ -1,7 +1,8 @@
 // Behavior tests for POST /v1/tournaments/:id/matches/:match_id/map/redraw.
 //
 // The redraw runs the round-generation map engine over the pool minus the
-// match's current script, with the history round generation would have seen.
+// match's current script. Its history is every other match in the tournament,
+// re-keyed with withSwissMapHistory for a championship match.
 
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
