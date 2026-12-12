@@ -8,6 +8,12 @@ import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { expectOk } from "../../helpers/assertions";
 import {
+	adminEventsForUser,
+	metadataFor,
+	metadataOf,
+	type AdminEventRow,
+} from "../../helpers/audit-events";
+import {
 	firstPendingMatchOf,
 	makeTournament,
 	type TestTournament,
@@ -17,23 +23,6 @@ import { request } from "../../helpers/requests";
 beforeAll(async () => {
 	await applyD1Migrations(env.SHARE_DB, env.TEST_MIGRATIONS);
 });
-
-interface AdminEventRow {
-	event_type: string;
-	user_id: string | null;
-	metadata: string | null;
-}
-
-async function adminEventsForUser(userId: string): Promise<AdminEventRow[]> {
-	const res = await env.SHARE_DB.prepare(
-		`SELECT event_type, user_id, metadata FROM events
-		 WHERE event_type = 'tournament_admin' AND user_id = ?
-		 ORDER BY id ASC`,
-	)
-		.bind(userId)
-		.all<AdminEventRow>();
-	return res.results ?? [];
-}
 
 // System-triggered events (auto-advance round generation, auto-complete)
 // land in events with event_type='tournament_system' and user_id=NULL.
@@ -53,24 +42,10 @@ async function systemEventsForTournament(
 	});
 }
 
-function metadataOf(rows: AdminEventRow[]): Record<string, unknown>[] {
-	return rows.map((r) =>
-		r.metadata ? (JSON.parse(r.metadata) as Record<string, unknown>) : {},
-	);
-}
-
 function actionsFor(rows: AdminEventRow[]): string[] {
 	return metadataOf(rows).map((meta) =>
 		typeof meta.action === "string" ? meta.action : "",
 	);
-}
-
-// The metadata of the first row that records `action`.
-function metadataFor(
-	rows: AdminEventRow[],
-	action: string,
-): Record<string, unknown> | undefined {
-	return metadataOf(rows).find((meta) => meta.action === action);
 }
 
 describe("tournament admin audit log", () => {

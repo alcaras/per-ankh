@@ -51,6 +51,7 @@ import {
 	assignMapsToPairings,
 	assignMap,
 	indexChampionshipSlotsBySwissSlot,
+	scriptsUsedInRound,
 	withSwissMapHistory,
 } from "./maps";
 import { pairSwissRound, type Pairing } from "./pairing";
@@ -2114,23 +2115,13 @@ export async function handleRedrawMatchMap(
 					indexChampionshipSlotsBySwissSlot(await loadSlots(env, tournamentId)),
 				)
 			: refs;
-	const usedScriptsThisRound = new Set(
-		matches
-			.filter(
-				(m) =>
-					m.round_id === match.round_id &&
-					m.match_id !== matchId &&
-					m.map_script !== null,
-			)
-			.map((m) => m.map_script!),
-	);
 	const entry = assignMap(
 		match.slot_a_id,
 		match.slot_b_id,
 		pool,
 		history,
 		createRng(nanoid(21)),
-		usedScriptsThisRound,
+		scriptsUsedInRound(matches, match.round_id, matchId),
 	);
 	if (!(await writeMatchMap(env, matchId, entry, ["pending"]))) {
 		return errorResponse(
@@ -2173,7 +2164,7 @@ export async function handleRedrawMatchMap(
 // results, never hand-edited (tournament.status === 'swiss' also means no
 // championship rounds exist yet, so no phase check on the round is needed).
 // The map is auto-assigned by the same engine as round generation (fresh-
-// map rule, deterministic seed), the match takes the round's next
+// map rule, round spread, deterministic seed), the match takes the round's next
 // match_index and the tournament's next match_number, and reporting flows
 // through the normal advance path — the round simply won't auto-close
 // until this match is reported too.
@@ -2272,18 +2263,17 @@ export async function handleAddRoundMatch(
 
 	const poolResult = parseMapPoolOrError(tournament, cors);
 	if (!poolResult.ok) return poolResult.response;
-	// Same assignment engine as round generation. The seed includes the slot
-	// ids so a second added match in the same round draws independently.
-	// A single-pairing call has no round-batch context, so the secondary
-	// spread-scripts-across-the-round preference is a no-op here — only the
-	// primary per-player fresh-map rule applies, and that's the one that
-	// matters.
+	// Same assignment engine as round generation, with the round's matches as
+	// the spread preference's used scripts. The seed includes the slot ids so a
+	// second added match in the same round draws independently.
 	const seed = `${tournamentId}|swiss|${round.division}|r${round.round_number}|added|${slot_a_id}|${slot_b_id}`;
-	const [assigned] = assignMapsToPairings(
-		[{ slot_a_id, slot_b_id }],
+	const assigned = assignMap(
+		slot_a_id,
+		slot_b_id,
 		poolResult.pool,
 		matchRefs,
-		seed,
+		createRng(seed),
+		scriptsUsedInRound(matches, roundId),
 	);
 
 	const matchId = nanoid(21);
@@ -2339,8 +2329,8 @@ export async function handleAddRoundMatch(
 			roundId,
 			slot_a_id,
 			slot_b_id,
-			assigned.map_pool_id,
-			assigned.map_script,
+			assigned.id,
+			assigned.script,
 			tournamentId,
 		)
 		.run();
@@ -2381,7 +2371,7 @@ export async function handleAddRoundMatch(
 		division: round.division,
 		slot_a_id,
 		slot_b_id,
-		map_pool_id: assigned.map_pool_id,
+		map_pool_id: assigned.id,
 	});
 	const match = await loadMatch(env, matchId);
 	return jsonResponse({ match }, 201, cors);

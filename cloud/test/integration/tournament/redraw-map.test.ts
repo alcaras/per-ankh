@@ -10,6 +10,7 @@ import { expectErrorCode, expectOk } from "../../helpers/assertions";
 import {
 	firstPendingMatchOf,
 	makeTournament,
+	makeUser,
 	type TestTournament,
 } from "../../helpers/builders";
 import { request } from "../../helpers/requests";
@@ -129,7 +130,19 @@ describe("POST /v1/tournaments/:id/matches/:match_id/map/redraw", () => {
 		const res = await request.post({
 			path: `/v1/tournaments/${t.tournamentId}/matches/${m.match_id}/map/redraw`,
 		});
-		expect(res.status).toBe(401);
+		await expectErrorCode(res, { status: 401, code: "UNAUTHORIZED" });
+	});
+
+	it("403s for an admin of a different tournament", async () => {
+		const t = await makeTournament({ advanceTo: "swiss-round-1-generated" });
+		const otherAdmin = await makeUser();
+		await makeTournament({ admin: otherAdmin });
+		const m = await firstPendingMatchOf(t);
+		const res = await request.post({
+			path: `/v1/tournaments/${t.tournamentId}/matches/${m.match_id}/map/redraw`,
+			as: otherAdmin,
+		});
+		await expectErrorCode(res, { status: 403, code: "NOT_TOURNAMENT_ADMIN" });
 	});
 
 	it("counts a championship match's Swiss maps as played by its seats", async () => {
