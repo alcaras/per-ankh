@@ -312,7 +312,7 @@ describe("scriptsUsedInRound", () => {
 		{ match_id: "m4", round_id: "r2", map_script: "MAP_DONUT" },
 	];
 
-	it("collects the round's scripts and skips other rounds and byes", () => {
+	it("collects the round's scripts and skips other rounds and matches with no map", () => {
 		expect(scriptsUsedInRound(rows, "r1")).toEqual(
 			new Set(["MAP_SEASIDE", "MAP_RIVER"]),
 		);
