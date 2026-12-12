@@ -2081,8 +2081,8 @@ export async function handleRedrawMatchMap(
 	}
 	const { match, round } = scoped;
 	// A bye is refused here too, with the code the schedule handler uses for
-	// one. A pending match always has both slots; the null check narrows
-	// slot_b_id for assignMap.
+	// one. The null check refuses a pending match with no opponent, which a
+	// retro edit can leave behind (a bye set back to pending, for one).
 	if (match.status !== "pending" || match.slot_b_id === null) {
 		return errorResponse(
 			"Can only redraw the map of a pending match",

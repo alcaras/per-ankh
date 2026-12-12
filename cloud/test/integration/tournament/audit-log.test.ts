@@ -84,10 +84,9 @@ describe("tournament admin audit log", () => {
 		await expectOk(res);
 		const rows = await adminEventsForUser(t.admin.userId);
 		expect(actionsFor(rows)).toContain("tournament_patched");
-		const meta = JSON.parse(rows[rows.length - 1].metadata!) as {
-			tournament_id: string;
-		};
-		expect(meta.tournament_id).toBe(t.tournamentId);
+		expect(metadataFor(rows, "tournament_patched")?.tournament_id).toBe(
+			t.tournamentId,
+		);
 	});
 
 	it("POST /tournaments/:id/slots emits slots_bulk_created", async () => {
@@ -152,14 +151,12 @@ describe("tournament admin audit log", () => {
 			advanceTo: "swiss-round-1-generated",
 			allowedMaps: ["MAP_SEASIDE", "MAP_RIVER", "MAP_CONTINENTS"],
 		});
-		const matches = await t.matches();
-		const target = matches.find((m) => m.status === "pending");
-		expect(target).toBeDefined();
+		const target = await firstPendingMatchOf(t);
 		// Builder assigns ids map-0/1/2 to the maps in order; pick a different
 		// instance from the one currently assigned.
-		const newPoolId = target!.map_pool_id === "map-2" ? "map-1" : "map-2";
+		const newPoolId = target.map_pool_id === "map-2" ? "map-1" : "map-2";
 		const res = await request.patch({
-			path: `/v1/tournaments/${t.tournamentId}/matches/${target!.match_id}/map`,
+			path: `/v1/tournaments/${t.tournamentId}/matches/${target.match_id}/map`,
 			as: t.admin,
 			body: { map_pool_id: newPoolId },
 		});
@@ -169,8 +166,8 @@ describe("tournament admin audit log", () => {
 			"match_map_patched",
 		);
 		expect(patched).toMatchObject({
-			match_id: target!.match_id,
-			from_map_pool_id: target!.map_pool_id,
+			match_id: target.match_id,
+			from_map_pool_id: target.map_pool_id,
 			to_map_pool_id: newPoolId,
 		});
 	});
